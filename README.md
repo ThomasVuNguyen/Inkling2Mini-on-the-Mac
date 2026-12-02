@@ -54,7 +54,7 @@ Low Power Mode roughly halves speed.
 | Prompt processing, uncached | ~1,300–1,500 tokens/s at 1K–8K; ~1,100 at 34K (30 s) | ~500–650 tokens/s |
 | ~8K prompt resent with one new turn (APC) | 5.3 s → **0.47 s** | 1.1 s or less |
 | pi: read file, fix bug, run check (3 turns) | **~18 s** | 64 s without APC, 35 s with APC |
-| Memory (`footprint`) | 22 GB in use; peak 37 GB after a 34K-token prompt | 21 GB; peak 34 GB |
+| Memory (`footprint`) | see [Memory](#memory-48-gb-machine) | 21 GB; peak 34 GB |
 
 Other results:
 
@@ -66,15 +66,25 @@ Other results:
 
 ## Memory (48 GB machine)
 
-| Part | Memory |
-|---|---|
-| Weights | ~19 GB |
-| Context (KV cache) | roughly 0.025–0.06 GB per 1K tokens (estimate) |
-| Prefix cache | up to 6 GB in RAM, 5 GB on disk (`~/.cache/mlx-vlm/apc`), see `start-server.sh` |
+Measured with `footprint`, sampled every 0.4 s during a request, High Power mode. (`footprint`
+reports whole GB.)
 
-macOS lets the GPU use about 40 GB on this machine (`max_recommended_working_set_size`). pi is
-configured for a 128K context window, which fits. Most layers use a 1,024-token sliding window,
-which keeps long context cheap.
+| Prompt | Peak, `--prefill-step-size 2048` (default) | Peak, 512 | Peak, **256 (used)** | Settled after |
+|---|---|---|---|---|
+| idle after load | 19 GB | 19 GB | 19 GB | – |
+| 1K | 24 GB | – | – | 21 GB |
+| 8K | 31 GB (5.5 s) | 23 GB (6.4 s) | 22 GB (8.1 s) | 21 GB |
+| 34K | 36 GB (26.5 s) | 31 GB (27.5 s) | – | 23 GB |
+| 67K | **out of GPU memory** | 36 GB (68 s) | 30 GB (78 s) | 23 GB |
+| 133K | – | – | 34 GB (209 s) | 20 GB |
+
+- The steady-state cost is small: weights ~19 GB, plus ~2–4 GB of context and prefix cache.
+- The spike comes from **reading** a prompt: each prefill step's working memory grows with the
+  whole context length. With the default step of 2048, a ~67K-token prompt fails with a Metal
+  out-of-memory error (macOS lets the GPU use ~40 GB on this machine). `start-server.sh` uses
+  256, which keeps pi's 128K context window safe. Override with `PREFILL_STEP=512 ./start-server.sh`
+  for faster prompt processing if you stay under ~64K tokens.
+- The prefix cache is capped at 6 GB in RAM and 5 GB on disk (`~/.cache/mlx-vlm/apc`).
 
 ## Settings and caveats
 

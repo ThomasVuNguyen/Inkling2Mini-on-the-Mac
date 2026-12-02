@@ -6,6 +6,12 @@ set -euo pipefail
 MODEL="${MODEL:-thinkingmachines/Inkling-2-Mini}"
 PORT="${PORT:-8080}"
 
+# Prompt tokens processed per step. Each step's working memory grows with the total
+# context length, so the default (2048) runs out of GPU memory around 64K tokens on a
+# 48 GB Mac. 256 keeps a 133K-token prompt at a 34 GB peak, for ~10-45% slower prompt
+# processing (only uncached tokens; the prefix cache covers repeated agent turns).
+PREFILL_STEP="${PREFILL_STEP:-256}"
+
 # Automatic prefix caching: agents like pi resend an ~8K-token system prompt and the
 # whole conversation every turn. With APC the server reuses the KV cache for the shared
 # prefix instead of re-reading it (about 13 s per turn on this machine without it).
@@ -19,4 +25,5 @@ exec mlx_vlm.server \
   --host 127.0.0.1 \
   --port "$PORT" \
   --model "$MODEL" \
+  --prefill-step-size "$PREFILL_STEP" \
   "$@"
