@@ -45,18 +45,24 @@ behavior, not a config bug.
 
 ## Measured on this machine (2026-12-02)
 
-All numbers are with the Mac **on battery in Low Power Mode**; expect noticeably faster when
-plugged in with Low Power Mode off.
+Rerun any time with `python3 bench.py` while the server is up. **Power mode matters a lot**:
+Low Power Mode roughly halves speed.
+
+| | High Power mode (battery) | Low Power Mode (battery) |
+|---|---|---|
+| Decode speed | **~36 tokens/s** (35.5–36.4 over 3 runs) | ~15–20 tokens/s, very uneven |
+| Prompt processing, uncached | ~1,300–1,500 tokens/s at 1K–8K; ~1,100 at 34K (30 s) | ~500–650 tokens/s |
+| ~8K prompt resent with one new turn (APC) | 5.3 s → **0.47 s** | 1.1 s or less |
+| pi: read file, fix bug, run check (3 turns) | **~18 s** | 64 s without APC, 35 s with APC |
+| Memory (`footprint`) | 22 GB in use; peak 37 GB after a 34K-token prompt | 21 GB; peak 34 GB |
+
+Other results:
 
 | | Result |
 |---|---|
 | Model load | ~5 s |
-| Decode speed | ~15–20 tokens/s |
-| Prompt processing | ~500–650 tokens/s uncached; 8K cached tokens reused in 0.4–1 s |
-| pi: read file, fix bug, run check (3 turns) | 64 s without APC → **35 s with APC** |
 | Tool calls (streaming and non-streaming) | 18/18 well-formed in a later batch; 1 malformed call earlier (server returned 500) |
 | Image input | Works (`input: ["text", "image"]`) |
-| Memory | 21 GB in use at ~8K context (`footprint`); peak 34 GB during load/first prefill |
 
 ## Memory (48 GB machine)
 
