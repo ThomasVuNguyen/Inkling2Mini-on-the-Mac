@@ -30,8 +30,9 @@ PREFILL_STEP="${PREFILL_STEP:-256}"
 export APC_ENABLED="${APC_ENABLED:-1}"
 export APC_MEMORY_MAX_GB="${APC_MEMORY_MAX_GB:-6}"
 # Snapshots spill to ~/.cache/mlx-vlm/apc. 5 GB held only two 42K-token agents, so
-# every other agent re-read its whole conversation each turn; 20 GB holds ~8-10.
-export APC_DISK_MAX_GB="${APC_DISK_MAX_GB:-20}"
+# every other agent re-read its whole conversation each turn. 60 GB holds ~30 such
+# snapshots (~13 at 90K tokens) and keeps them across restarts.
+export APC_DISK_MAX_GB="${APC_DISK_MAX_GB:-60}"
 # Keep one snapshot per agent, and skip the extra snapshot every 2,048 tokens: those
 # crowded out the per-agent ones (0 cache hits with 16 entries) and doubled disk writes.
 export APC_CHECKPOINT_ENTRIES="${APC_CHECKPOINT_ENTRIES:-6}"

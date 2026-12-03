@@ -114,7 +114,7 @@ reports whole GB.)
   out-of-memory error (macOS lets the GPU use ~40 GB on this machine). `start-server.sh` uses
   256, which keeps pi's 128K context window safe. Override with `PREFILL_STEP=512 ./start-server.sh`
   for faster prompt processing if you stay under ~64K tokens.
-- The prefix cache is capped at 6 GB in RAM and 20 GB on disk (`~/.cache/mlx-vlm/apc`).
+- The prefix cache is capped at 6 GB in RAM and 60 GB on disk (`~/.cache/mlx-vlm/apc`).
 
 ## Tuning for many agents (2026-12-03)
 
@@ -128,6 +128,7 @@ adds ~1K tokens. Every change was measured against the old settings.
 | 16 cache snapshots | 310 s | 0 of 3 (snapshot every 2,048 tokens crowded out the useful ones) |
 | 30 GB disk cache | 173 s | **3 of 3** |
 | **Used: 20 GB disk, one snapshot per agent, no interval snapshots, 2 GB reserve** | **171 s** | **3 of 3**, half the disk writes |
+| Used, with 60 GB disk (now the default) | 170 s | 3 of 3; 6 of 6 on a 40K-token recall test |
 | Used + max 4 requests at once | 168 s | 3 of 3 (within noise) |
 | Used + `PREFILL_STEP=512` | 164 s | 3 of 3, +2 GB peak (within noise; kept 256) |
 
@@ -137,8 +138,8 @@ back a prompt until there's memory for it).
 
 What it means in practice: each agent's **first** turn is read in full (~750–870 tokens/s total
 across agents, shared between them). Every later turn reuses that agent's snapshot, so only the
-new tool output and messages are read. A 42K-token snapshot is ~2 GB on disk; at 20 GB the cache
-holds ~8–10 active agents of that size before the oldest is dropped.
+new tool output and messages are read. A 42K-token snapshot is ~2 GB on disk; the 60 GB cap holds
+~30 of them (~13 at 90K tokens) before the oldest is dropped.
 
 **Speculative decoding (bundled DSpark drafter)**, decode tokens/s:
 
@@ -152,6 +153,13 @@ holds ~8–10 active agents of that size before the oldest is dropped.
 It helps a single agent writing code and hurts when several run at once, so it's off. For a
 single-agent session: `DRAFT=1 ./start-server.sh` (block 4; `DRAFT_BLOCK=2` to change). Output is
 the same model either way; the drafter only proposes tokens that the full model checks.
+
+**Also tried:**
+- `--kv-bits 8` (8-bit KV cache): crashes on the first request with APC on (`'tuple' object has
+  no attribute 'shape'`, mlx-vlm `3c1d8394`). Not usable until mlx-vlm fixes it.
+- Thinking level, pi fixing 5 bugs in a small module (3 runs each): `low` 40–43 s, `medium`
+  44–51 s, all runs passed the tests. `low` is ~13% faster on easy fixes; kept `medium` as the
+  default since harder tasks weren't measured.
 
 ## Settings and caveats
 
