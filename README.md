@@ -114,7 +114,44 @@ reports whole GB.)
   out-of-memory error (macOS lets the GPU use ~40 GB on this machine). `start-server.sh` uses
   256, which keeps pi's 128K context window safe. Override with `PREFILL_STEP=512 ./start-server.sh`
   for faster prompt processing if you stay under ~64K tokens.
-- The prefix cache is capped at 6 GB in RAM and 5 GB on disk (`~/.cache/mlx-vlm/apc`).
+- The prefix cache is capped at 6 GB in RAM and 20 GB on disk (`~/.cache/mlx-vlm/apc`).
+
+## Tuning for many agents (2026-12-03)
+
+Tested on AC power in High Power mode with a simulated subagent workload: each agent sends a
+~42K-token prompt (a shared ~25K-token prefix plus its own ~17K), then a second turn that
+adds ~1K tokens. Every change was measured against the old settings.
+
+| Config, 3 agents at once | Wall time | 2nd turns served from cache |
+|---|---|---|
+| Old settings (5 GB disk cache, default snapshots) | 188 s | 1 of 3 fully, 1 partly |
+| 16 cache snapshots | 310 s | 0 of 3 (snapshot every 2,048 tokens crowded out the useful ones) |
+| 30 GB disk cache | 173 s | **3 of 3** |
+| **Used: 20 GB disk, one snapshot per agent, no interval snapshots, 2 GB reserve** | **171 s** | **3 of 3**, half the disk writes |
+| Used + max 4 requests at once | 168 s | 3 of 3 (within noise) |
+| Used + `PREFILL_STEP=512` | 164 s | 3 of 3, +2 GB peak (within noise; kept 256) |
+
+6 agents at once with the used settings: 372 s, 6 of 6 second turns fully cached, no errors, 36 GB
+peak. Limiting concurrency to 4 made no difference, so it's left unlimited (APC already holds
+back a prompt until there's memory for it).
+
+What it means in practice: each agent's **first** turn is read in full (~750–870 tokens/s total
+across agents, shared between them). Every later turn reuses that agent's snapshot, so only the
+new tool output and messages are read. A 42K-token snapshot is ~2 GB on disk; at 20 GB the cache
+holds ~8–10 active agents of that size before the oldest is dropped.
+
+**Speculative decoding (bundled DSpark drafter)**, decode tokens/s:
+
+| | One request, prose | One request, code | 3 at once, total |
+|---|---|---|---|
+| No drafter (used) | 38 | 37 | **68** (23 each) |
+| Drafter, block 8 (checkpoint default) | 35 | 51 | 31 |
+| Drafter, block 4 | 39 | **52** | 52 |
+| Drafter, block 2 | 40 | 47 | 59 |
+
+It helps a single agent writing code and hurts when several run at once, so it's off. For a
+single-agent session: `DRAFT=1 ./start-server.sh` (block 4; `DRAFT_BLOCK=2` to change). Output is
+the same model either way; the drafter only proposes tokens that the full model checks.
 
 ## Settings and caveats
 
