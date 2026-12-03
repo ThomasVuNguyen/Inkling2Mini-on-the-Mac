@@ -46,8 +46,9 @@ def filler(n_words, seed):
 
 
 def footprint_gb():
+    """Memory of the server process."""
     try:
-        pid = subprocess.run(["pgrep", "-f", "mlx_vlm.server"], capture_output=True, text=True).stdout.split()[0]
+        pid = subprocess.run(["pgrep", "-f", "inkling_server.py|mlx_vlm.server"], capture_output=True, text=True).stdout.split()[0]
         out = subprocess.run(["footprint", pid], capture_output=True, text=True).stdout
         for line in out.splitlines():
             if "phys_footprint:" in line or "phys_footprint_peak:" in line:

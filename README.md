@@ -24,21 +24,51 @@ uv tool install "git+https://github.com/Neywa-Labs/mlx-vlm"
 # 2. Weights (19 GB, cached in ~/.cache/huggingface)
 uvx --from "huggingface_hub[hf_xet]" hf download thinkingmachines/Inkling-2-Mini
 
-# 3. Run the server: OpenAI-compatible API at http://127.0.0.1:8080/v1 (localhost only).
-#    Loads in ~5 s; check readiness with: curl -s 127.0.0.1:8080/health
-./start-server.sh
+# 3. Install the on-demand server as a LaunchAgent (starts at login, restarts on crash)
+./install-launch-agent.sh
 ```
+
+### On-demand loading
+
+The server ([`inkling_server.py`](inkling_server.py), `mlx_vlm.server` plus an idle timer)
+always listens on `http://127.0.0.1:8080/v1` (localhost only) but only holds the model while
+you use it:
+
+| State | Server memory |
+|---|---|
+| Waiting, no model loaded | ~0.1–0.5 GB |
+| First request arrives | loads the model, ~5 s (a cold pi prompt answered in 6–7 s) |
+| In use | ~21–23 GB, peaks up to ~34 GB while reading very long prompts |
+| 10 minutes with no requests | unloads, back to ~0.5 GB |
+
+Nothing to start by hand: open pi and go. Useful commands:
+
+```bash
+curl -s 127.0.0.1:8080/health                       # loaded_model: null = unloaded
+curl -s -X POST 127.0.0.1:8080/unload                # free the memory right now
+INKLING_IDLE_MINUTES=20 ./install-launch-agent.sh    # change the idle timeout
+./install-launch-agent.sh uninstall                  # remove the LaunchAgent
+tail -f ~/Library/Logs/inkling-server.log            # server log
+```
+
+To run it in a terminal instead: `./start-server.sh` (add `PRELOAD=1` to load immediately).
+The LaunchAgent points at this folder, so rerun `./install-launch-agent.sh` if you move it.
 
 ## Using it from pi
 
 Copy [`pi-models.json`](pi-models.json) to `~/.pi/agent/models.json` (merge it into the file if
-you already have one), then:
+you already have one), then make it the default in `~/.pi/agent/settings.json`:
 
-```bash
-pi --model local-mlx/thinkingmachines/Inkling-2-Mini:medium
+```json
+{
+  "defaultProvider": "local-mlx",
+  "defaultModel": "thinkingmachines/Inkling-2-Mini",
+  "modelThinkingLevels": { "local-mlx/thinkingmachines/Inkling-2-Mini": "medium" }
+}
 ```
 
-Or choose it from `/model` inside pi and press `Ctrl+S` to make it the default. `/thinking`
+Then plain `pi` uses Inkling. Or pick it per session with
+`pi --model local-mlx/thinkingmachines/Inkling-2-Mini:medium`, or from `/model` inside pi. `/thinking`
 maps directly to Inkling's `reasoning_effort` (`off` → `none`, then `minimal` … `max`).
 Use `low` or `medium` for agent work. `off` doesn't fully disable reasoning; that's the model's
 behavior, not a config bug.
